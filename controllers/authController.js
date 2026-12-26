@@ -2,6 +2,31 @@ const bcrypt = require("bcryptjs");
 const User = require("../models/User");
 const { generateToken } = require("../utils/jwt");
 
+const escapeRegExp = (string) => string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Suggest available numbered usernames based on the requested username
+const getUsernameSuggestions = async (username, count = 3) => {
+  const base = (username.replace(/\d+$/, "") || username).slice(0, 26);
+
+  const takenUsers = await User.find({
+    username: { $regex: `^${escapeRegExp(base)}\\d*$` },
+  })
+    .select("username -_id")
+    .lean();
+
+  const takenSet = new Set(takenUsers.map((u) => u.username.toLowerCase()));
+  const suggestions = [];
+
+  for (let n = 1; suggestions.length < count && n <= 9999; n++) {
+    const candidate = `${base}${n}`;
+    if (candidate.length >= 3 && candidate.length <= 30 && !takenSet.has(candidate)) {
+      suggestions.push(candidate);
+    }
+  }
+
+  return suggestions;
+};
+
 // REGISTER
 const register = async (req, res) => {
   try {
@@ -88,12 +113,16 @@ const register = async (req, res) => {
       });
     }
 
-    // Check existing username
+    // Check existing username (same display name is allowed as long as username uses a different number)
     const existingUsername = await User.findOne({ username });
     if (existingUsername) {
+      const suggestions = await getUsernameSuggestions(username);
       return res.status(409).json({
         success: false,
-        message: "Username already taken. Please choose another username.",
+        message: suggestions.length
+          ? `Username already taken. Use a different number, e.g.: ${suggestions.join(", ")}`
+          : "Username already taken. Please use a different number with your username.",
+        suggestions,
       });
     }
 
@@ -139,7 +168,20 @@ const register = async (req, res) => {
     if (error.code === 11000) {
       const isEmail = error.message?.includes("email") || error.keyPattern?.email;
       const isUsername = error.message?.includes("username") || error.keyPattern?.username;
-      const field = isEmail ? "Email already registered" : isUsername ? "Username already taken" : "An account with these details already exists";
+
+      if (isUsername && typeof req.body?.username === "string") {
+        const cleanUsername = req.body.username.trim().toLowerCase();
+        const suggestions = await getUsernameSuggestions(cleanUsername).catch(() => []);
+        return res.status(409).json({
+          success: false,
+          message: suggestions.length
+            ? `Username already taken. Use a different number, e.g.: ${suggestions.join(", ")}`
+            : "Username already taken. Please use a different number with your username.",
+          suggestions,
+        });
+      }
+
+      const field = isEmail ? "Email already registered" : "An account with these details already exists";
       return res.status(409).json({
         success: false,
         message: field,
