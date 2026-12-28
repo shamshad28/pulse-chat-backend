@@ -14,6 +14,7 @@ const fs = require("fs");
 const mongoose = require("mongoose");
 
 const connectDB = require("./config/db");
+const { isCloudinaryConfigured } = require("./config/cloudinary");
 const authRoutes = require("./routes/authRoutes");
 const userRoutes = require("./routes/userRoutes");
 const conversationRoutes = require("./routes/conversationRoutes");
@@ -179,10 +180,14 @@ app.get(["/api/health", "/health"], (req, res) => {
     database: {
       status: states[readyState] || "unknown",
       readyState,
-      configured: Boolean(process.env.MONGO_URI || process.env.MONGODB_URI),
+      configured: Boolean(process.env.    I || process.env.MONGODB_URI),
     },
     auth: {
       jwtConfigured: Boolean(process.env.JWT_SECRET),
+    },
+    storage: {
+      provider: isCloudinaryConfigured() ? "cloudinary" : "local",
+      cloudinaryConfigured: isCloudinaryConfigured(),
     },
     environment: process.env.NODE_ENV || "development",
   });

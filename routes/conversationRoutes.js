@@ -11,6 +11,7 @@ const {
   deleteConversation,
   clearConversationMessages,
   getOrCreateCommunity,
+  toggleArchiveConversation,
 } = require("../controllers/conversationController");
 const protect = require("../middleware/authMiddleware");
 
@@ -23,6 +24,7 @@ router.post("/group", createGroupConversation);
 router.post("/community", getOrCreateCommunity);
 router.get("/", getMyConversations);
 router.get("/:conversationId", getConversationById);
+router.put("/:conversationId/archive", toggleArchiveConversation);
 router.put("/:conversationId", updateGroupSettings);
 router.delete("/:conversationId", deleteConversation);
 router.delete("/:conversationId/messages", clearConversationMessages);

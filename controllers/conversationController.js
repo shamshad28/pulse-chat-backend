@@ -184,9 +184,13 @@ const getMyConversations = async (req, res) => {
       unreadMap[item._id.toString()] = item.count;
     });
 
+    const currentUserId = req.user._id.toString();
     const conversationsWithUnread = conversations.map((c) => {
       const obj = c.toObject();
       obj.unreadCount = unreadMap[c._id.toString()] || 0;
+      obj.isArchived = (obj.archivedBy || []).some(
+        (id) => id?.toString() === currentUserId
+      );
       return obj;
     });
 
@@ -857,6 +861,67 @@ const getOrCreateCommunity = async (req, res) => {
   }
 };
 
+// Archive / Unarchive a conversation for the logged-in user
+const toggleArchiveConversation = async (req, res) => {
+  try {
+    const { conversationId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(conversationId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid conversation ID format",
+      });
+    }
+
+    const conversation = await Conversation.findById(conversationId);
+    if (!conversation) {
+      return res.status(404).json({
+        success: false,
+        message: "Conversation not found",
+      });
+    }
+
+    const userId = req.user._id;
+    const isMember = conversation.members.some(
+      (m) => m.toString() === userId.toString()
+    );
+    if (!isMember) {
+      return res.status(403).json({
+        success: false,
+        message: "Not authorized to archive this conversation",
+      });
+    }
+
+    const currentlyArchived = (conversation.archivedBy || []).some(
+      (id) => id.toString() === userId.toString()
+    );
+
+    const updated = await Conversation.findByIdAndUpdate(
+      conversationId,
+      currentlyArchived
+        ? { $pull: { archivedBy: userId } }
+        : { $addToSet: { archivedBy: userId } },
+      { new: true }
+    ).select("_id archivedBy");
+
+    const isArchived = (updated.archivedBy || []).some(
+      (id) => id.toString() === userId.toString()
+    );
+
+    return res.status(200).json({
+      success: true,
+      conversationId: updated._id,
+      isArchived,
+      message: isArchived ? "Chat archived" : "Chat unarchived",
+    });
+  } catch (error) {
+    console.error("Toggle archive error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error updating archive state",
+    });
+  }
+};
+
 module.exports = {
   createDirectConversation,
   createGroupConversation,
@@ -869,4 +934,5 @@ module.exports = {
   deleteConversation,
   clearConversationMessages,
   getOrCreateCommunity,
+  toggleArchiveConversation,
 };

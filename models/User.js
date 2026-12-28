@@ -50,6 +50,60 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    securityNotifications: {
+      type: Boolean,
+      default: true,
+    },
+
+    twoStepEnabled: {
+      type: Boolean,
+      default: false,
+    },
+
+    twoStepPinHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+
+    privacy: {
+      readReceipts: { type: Boolean, default: true },
+      lastSeen: {
+        type: String,
+        enum: ["Everyone", "My contacts", "Nobody"],
+        default: "Everyone",
+      },
+      profilePhoto: {
+        type: String,
+        enum: ["Everyone", "My contacts", "Nobody"],
+        default: "Everyone",
+      },
+      about: {
+        type: String,
+        enum: ["Everyone", "My contacts", "Nobody"],
+        default: "Everyone",
+      },
+      groups: {
+        type: String,
+        enum: ["Everyone", "My contacts"],
+        default: "Everyone",
+      },
+      defaultTimer: {
+        type: String,
+        enum: ["Off", "24 hours", "7 days", "90 days"],
+        default: "Off",
+      },
+      silenceUnknownCallers: { type: Boolean, default: false },
+      appLockEnabled: { type: Boolean, default: false },
+    },
+
+    blockedUsers: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
   },
   {
     timestamps: true,

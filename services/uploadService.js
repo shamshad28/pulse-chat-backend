@@ -1,23 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const cloudinary = require("cloudinary").v2;
-
-const isCloudinaryConfigured = () => {
-  return (
-    process.env.CLOUDINARY_CLOUD_NAME &&
-    process.env.CLOUDINARY_API_KEY &&
-    process.env.CLOUDINARY_API_SECRET
-  );
-};
-
-if (isCloudinaryConfigured()) {
-  cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
-  });
-}
+const { getCloudinary, isCloudinaryConfigured } = require("../config/cloudinary");
 
 const uploadsDir = process.env.VERCEL
   ? "/tmp/uploads"
@@ -46,21 +30,30 @@ const uploadFile = async (file, req) => {
   const rawOriginal = path.basename(file.originalname || "attachment");
   const ext = path.extname(rawOriginal).toLowerCase();
   const rawBase = path.basename(rawOriginal, ext);
-  const sanitizedBase = rawBase.replace(/[^a-zA-Z0-9_\-\.]/g, "_").slice(0, 80);
+  const sanitizedBase = rawBase.replace(/[^a-zA-Z0-9_\-\.]/g, "_").slice(0, 80) || "file";
   const sanitizedOriginalName = `${sanitizedBase}${ext}`;
 
-  if (isCloudinaryConfigured()) {
+  const cloudinary = getCloudinary();
+  if (cloudinary) {
     try {
+      // Cloudinary supports images as "image", videos & audio as "video" (streaming),
+      // and PDFs/docs/text as "raw" (preserving extension in public_id so downloads keep type).
       const resourceType =
-        fileType === "image" ? "image" : fileType === "video" ? "video" : "raw";
+        fileType === "image"
+          ? "image"
+          : fileType === "video" || fileType === "audio"
+          ? "video"
+          : "raw";
+
+      const uniqueId = `${Date.now()}-${crypto.randomBytes(8).toString("hex")}-${sanitizedBase}`;
+      const publicId = resourceType === "raw" ? `${uniqueId}${ext}` : uniqueId;
 
       const uploadResult = await new Promise((resolve, reject) => {
         const uploadStream = cloudinary.uploader.upload_stream(
           {
             resource_type: resourceType,
-            folder: "chat_media",
-            // Cloudinary public ID sanitization
-            public_id: `${Date.now()}-${crypto.randomBytes(8).toString("hex")}-${sanitizedBase}`,
+            folder: "pulsechat_media",
+            public_id: publicId,
           },
           (error, result) => {
             if (error) reject(error);
@@ -77,6 +70,7 @@ const uploadFile = async (file, req) => {
         mimeType: file.mimetype,
         size: file.size,
         type: fileType,
+        storage: "cloudinary",
       };
     } catch (err) {
       console.warn("Cloudinary upload failed, falling back to local storage:", err.message);
@@ -108,11 +102,13 @@ const uploadFile = async (file, req) => {
     mimeType: file.mimetype,
     size: file.size,
     type: fileType,
+    storage: "local",
   };
 };
 
 module.exports = {
   uploadFile,
   getFileType,
+  isCloudinaryConfigured,
   uploadsDir,
 };
